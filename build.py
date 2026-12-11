@@ -29,6 +29,21 @@ MACOS = platform.system() == "Darwin"
 EXTENSION = "dll" if WINDOWS else "dylib" if MACOS else "so"
 
 
+def msvc_environment():
+    """The environment of a Visual Studio developer prompt, found with vswhere, so
+    `cl` works without a separate setup step."""
+    program_files = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    vswhere = Path(program_files) / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+    install = subprocess.run(
+        [str(vswhere), "-latest", "-products", "*", "-property", "installationPath",
+         "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"],
+        check=True, capture_output=True, text=True).stdout.strip()
+    vcvars = Path(install) / "VC" / "Auxiliary" / "Build" / "vcvars64.bat"
+    shown = subprocess.run(f'call "{vcvars}" >nul && set', shell=True,
+                           check=True, capture_output=True, text=True).stdout
+    return dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
+
+
 def run(args, cwd=None):
     subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True)
 
@@ -145,6 +160,8 @@ def main():
     args.add_argument("--queries", action="store_true")
     args.add_argument("--jobs", type=int, default=8)
     args = args.parse_args()
+    if WINDOWS and not shutil.which("cl"):
+        os.environ.update(msvc_environment())
     # Compilers run inside temporary folders, so paths must not be relative.
     args.helix = args.helix.resolve()
     args.out = args.out.resolve()
