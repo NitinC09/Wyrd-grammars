@@ -2,6 +2,8 @@
 # Checks out Helix's languages.toml, plus any extra paths, at $HELIX_REV into DIR.
 #   fetch-helix.sh DIR [PATH...]
 set -eu
+# Git Bash on Windows would otherwise turn /languages.toml into a Windows path.
+export MSYS_NO_PATHCONV=1
 case "$HELIX_REV" in
     *[!0-9a-f]* | "") echo "HELIX_REV must be a full commit hash" >&2; exit 1 ;;
 esac
