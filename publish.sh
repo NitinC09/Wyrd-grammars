@@ -25,6 +25,7 @@ case "$found" in
         gh api rate_limit --jq '.resources.core | "API calls left: \(.remaining) of \(.limit), resets \(.reset | todate)"' >&2
         exit 1 ;;
 esac
-gh release create "$tag" --title "Wyrd grammars $VERSION" --notes "Tree-sitter grammars and highlight queries for Wyrd ${VERSION%.*}, built from Helix $HELIX_REV.
+# Tag the commit that was built, not whatever the default branch points at.
+gh release create "$tag" --target "$GITHUB_SHA" --title "Wyrd grammars $VERSION" --notes "Tree-sitter grammars and highlight queries for Wyrd ${VERSION%.*}, built from Helix $HELIX_REV.
 
 Wyrd downloads the archive for its platform the first time it needs a grammar, and checks it against the checksums pinned in its own repository. Each grammar archive carries THIRD_PARTY_LICENSES.txt; the queries are Helix's, under MPL-2.0." -- *.tar.gz SHA256SUMS
