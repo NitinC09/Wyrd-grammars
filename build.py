@@ -37,15 +37,16 @@ def msvc_environment():
     install = subprocess.run(
         [str(vswhere), "-latest", "-products", "*", "-property", "installationPath",
          "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"],
-        check=True, capture_output=True, text=True).stdout.strip()
+        check=True, capture_output=True, text=True, errors="replace").stdout.strip()
     vcvars = Path(install) / "VC" / "Auxiliary" / "Build" / "vcvars64.bat"
     shown = subprocess.run(f'call "{vcvars}" >nul && set', shell=True,
-                           check=True, capture_output=True, text=True).stdout
+                           check=True, capture_output=True, text=True, errors="replace").stdout
     return dict(line.split("=", 1) for line in shown.splitlines() if "=" in line)
 
 
 def run(args, cwd=None):
-    subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True)
+    # Compiler messages are only shown, so undecodable bytes are replaced.
+    subprocess.run(args, cwd=cwd, check=True, capture_output=True, text=True, errors="replace")
 
 
 def fetch(remote, rev, into):
@@ -95,7 +96,7 @@ def license_text(repo, subpath):
         for path in sorted(folder.glob("*")):
             upper = path.name.upper()
             if path.is_file() and (upper.startswith("LICEN") or upper.startswith("COPYING")):
-                return path.read_text(errors="replace").strip()
+                return path.read_text(encoding="utf-8", errors="replace").strip()
     return None
 
 
@@ -129,7 +130,7 @@ def write_licenses(out_dir, grammars, licenses):
         source = entry["source"]
         text = licenses[name] or "No license file was found in this repository."
         parts.append(f"\n{'=' * 78}\n{name}\n{source['git']} at {source['rev']}\n{'=' * 78}\n\n{text}\n")
-    (out_dir / "THIRD_PARTY_LICENSES.txt").write_text("".join(parts))
+    (out_dir / "THIRD_PARTY_LICENSES.txt").write_text("".join(parts), encoding="utf-8")
 
 
 def bundle_queries(helix, out_dir):
@@ -149,7 +150,7 @@ def checksums(out_dir):
         if path.name != "SHA256SUMS":
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             lines.append(f"{digest}  {path.name}\n")
-    (out_dir / "SHA256SUMS").write_text("".join(lines))
+    (out_dir / "SHA256SUMS").write_text("".join(lines), encoding="utf-8")
 
 
 def main():
@@ -173,7 +174,8 @@ def main():
         checksums(args.out)
         return
 
-    config = tomllib.loads((args.helix / "languages.toml").read_text())
+    # Windows would read with its legacy code page; Helix's files are UTF-8.
+    config = tomllib.loads((args.helix / "languages.toml").read_text(encoding="utf-8"))
     grammars = [g for g in config["grammar"] if "git" in g["source"]]
     if args.only:
         grammars = [g for g in grammars if g["name"] in args.only]
