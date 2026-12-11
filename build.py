@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Builds Helix's tree-sitter grammars for one platform, for Wyrd to download.
 
-    build.py HELIX_CHECKOUT OUT_DIR [--only NAME ...] [--queries]
+    build.py HELIX_CHECKOUT OUT_DIR --target TARGET [--only NAME ...]
+    build.py HELIX_CHECKOUT OUT_DIR --queries
 
 HELIX_CHECKOUT needs `languages.toml` and, with --queries, `runtime/queries`.
-OUT_DIR receives one shared library per grammar, THIRD_PARTY_LICENSES.txt with each
-grammar's license, and SHA256SUMS. With --queries it receives queries.bundle and
-Helix's license instead. Grammars that fail to build are listed and skipped.
+OUT_DIR receives grammars-TARGET.tar.gz with one shared library per grammar and
+THIRD_PARTY_LICENSES.txt holding each grammar's license. With --queries it receives
+queries.tar.gz with Helix's queries and license instead. Grammars that fail to
+build are listed and skipped.
 
 The compile commands follow `build_tree_sitter_library` in Helix's
 helix-loader/src/grammar.rs, which Wyrd's own fallback uses as well.
@@ -14,12 +16,13 @@ helix-loader/src/grammar.rs, which Wyrd's own fallback uses as well.
 
 import argparse
 import concurrent.futures
-import hashlib
+import gzip
 import os
 import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import tomllib
 from pathlib import Path
@@ -133,24 +136,19 @@ def write_licenses(out_dir, grammars, licenses):
     (out_dir / "THIRD_PARTY_LICENSES.txt").write_text("".join(parts), encoding="utf-8")
 
 
-def bundle_queries(helix, out_dir):
-    """All query files in one file: for each, its path, byte length and bytes."""
-    root = helix / "runtime" / "queries"
-    with open(out_dir / "queries.bundle", "wb") as bundle:
-        bundle.write(b"wyrd-queries 1\n")
-        for path in sorted(root.rglob("*.scm")):
-            data = path.read_bytes()
-            rel = path.relative_to(root).as_posix().encode()
-            bundle.write(rel + b"\n" + str(len(data)).encode() + b"\n" + data + b"\n")
+def archive(path, files):
+    """A reproducible tar.gz of (name in archive, file) pairs."""
+    def plain(info):
+        info.mtime = 0
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        info.mode = 0o644
+        return info
 
-
-def checksums(out_dir):
-    lines = []
-    for path in sorted(out_dir.iterdir()):
-        if path.name != "SHA256SUMS":
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            lines.append(f"{digest}  {path.name}\n")
-    (out_dir / "SHA256SUMS").write_text("".join(lines), encoding="utf-8")
+    with open(path, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
+        with tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tar:
+            for name, file in sorted(files):
+                tar.add(file, arcname=name, recursive=False, filter=plain)
 
 
 def main():
@@ -159,6 +157,7 @@ def main():
     args.add_argument("out", type=Path)
     args.add_argument("--only", nargs="*")
     args.add_argument("--queries", action="store_true")
+    args.add_argument("--target")
     args.add_argument("--jobs", type=int, default=8)
     args = args.parse_args()
     if WINDOWS and not shutil.which("cl"):
@@ -169,10 +168,13 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
 
     if args.queries:
-        bundle_queries(args.helix, args.out)
-        shutil.copy(args.helix / "LICENSE", args.out / "LICENSE-helix.txt")
-        checksums(args.out)
+        root = args.helix / "runtime" / "queries"
+        files = [(p.relative_to(root).as_posix(), p) for p in root.rglob("*.scm")]
+        files.append(("LICENSE-helix.txt", args.helix / "LICENSE"))
+        archive(args.out / "queries.tar.gz", files)
         return
+    if not args.target:
+        sys.exit("--target is needed to name the archive")
 
     # Windows would read with its legacy code page; Helix's files are UTF-8.
     config = tomllib.loads((args.helix / "languages.toml").read_text(encoding="utf-8"))
@@ -180,18 +182,21 @@ def main():
     if args.only:
         grammars = [g for g in grammars if g["name"] in args.only]
     work_root = Path(tempfile.mkdtemp(prefix="grammars-"))
+    libraries = work_root / "lib"
+    libraries.mkdir()
     failed = []
     licenses = {}
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        for name, error, license in pool.map(lambda g: build(g, args.out, work_root), grammars):
+        for name, error, license in pool.map(lambda g: build(g, libraries, work_root), grammars):
             if error:
                 failed.append(name)
                 print(f"failed: {name}: {' '.join(error)}", file=sys.stderr)
             else:
                 licenses[name] = license
+    write_licenses(libraries, grammars, licenses)
+    archive(args.out / f"grammars-{args.target}.tar.gz",
+            [(p.name, p) for p in libraries.iterdir()])
     shutil.rmtree(work_root, ignore_errors=True)
-    write_licenses(args.out, grammars, licenses)
-    checksums(args.out)
     print(f"built {len(grammars) - len(failed)} of {len(grammars)} grammars")
 
 
