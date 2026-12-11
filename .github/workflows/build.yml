@@ -3,6 +3,9 @@ name: Build grammars
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: Release version, following Wyrd's (0.1.0 for Wyrd 0.1, then 0.1.1 for a rebuild)
+        required: true
       helix_rev:
         description: Full Helix commit whose languages.toml and queries to build
         required: true
@@ -10,9 +13,10 @@ on:
 permissions:
   contents: read
 
-# The input reaches the scripts only through this variable, never pasted into a
-# command, and fetch-helix.sh checks that it is a commit hash.
+# The inputs reach the scripts only through these variables, never pasted into a
+# command. fetch-helix.sh checks the commit hash and publish.sh the version.
 env:
+  VERSION: ${{ inputs.version }}
   HELIX_REV: ${{ inputs.helix_rev }}
 
 jobs:

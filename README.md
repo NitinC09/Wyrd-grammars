@@ -4,7 +4,9 @@ Prebuilt [tree-sitter](https://tree-sitter.github.io) grammars for
 [Wyrd](https://github.com/NitinC09/wyrd), so it can highlight a language without a C
 compiler on your machine.
 
-Each release, `helix-<commit>`, is built from the Helix commit Wyrd pins and holds:
+Releases follow Wyrd's versions: `v0.1.0` is for Wyrd 0.1, and a later rebuild for
+the same Wyrd, say after a Helix update, is `v0.1.1`. A published version never
+changes. Each is built from the Helix commit Wyrd pins and holds:
 
 - `grammars-<platform>.tar.gz` with one library per grammar in Helix's
   `languages.toml`, for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`,
@@ -21,7 +23,8 @@ The archives are reproducible: building the same commit gives the same bytes.
 
 ## Building a release
 
-Run the **Build grammars** workflow with the full Helix commit. To try a few grammars
+Run the **Build grammars** workflow with the version and the full Helix commit. It
+publishes only once every platform has built. To try a few grammars
 locally:
 
 ```sh
