@@ -19,8 +19,6 @@ It keeps the checksum of every archive in its own repository and refuses anythin
 that does not match. A grammar missing here, or an archive that fails its checksum,
 is compiled locally instead.
 
-The archives are reproducible: building the same commit gives the same bytes.
-
 ## Building a release
 
 Run the **Build grammars** workflow with the version and the full Helix commit. It
