@@ -145,6 +145,9 @@ def main():
     args.add_argument("--queries", action="store_true")
     args.add_argument("--jobs", type=int, default=8)
     args = args.parse_args()
+    # Compilers run inside temporary folders, so paths must not be relative.
+    args.helix = args.helix.resolve()
+    args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=True)
 
     if args.queries:
