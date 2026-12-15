@@ -3,12 +3,14 @@
 
     build.py HELIX_CHECKOUT OUT_DIR --target TARGET [--only NAME ...]
     build.py HELIX_CHECKOUT OUT_DIR --queries
+    build.py HELIX_CHECKOUT OUT_DIR --themes
 
 HELIX_CHECKOUT needs `languages.toml` and, with --queries, `runtime/queries`.
 OUT_DIR receives grammars-TARGET.tar.gz with one shared library per grammar and
 THIRD_PARTY_LICENSES.txt holding each grammar's license. With --queries it receives
-queries.tar.gz with Helix's queries and license instead. Grammars that fail to
-build are listed and skipped.
+queries.tar.gz with Helix's queries and license instead, and with --themes
+themes.tar.gz with Helix's themes (`runtime/themes`) and license. Grammars that
+fail to build are listed and skipped.
 
 The compile commands follow `build_tree_sitter_library` in Helix's
 helix-loader/src/grammar.rs, which Wyrd's own fallback uses as well.
@@ -157,6 +159,7 @@ def main():
     args.add_argument("out", type=Path)
     args.add_argument("--only", nargs="*")
     args.add_argument("--queries", action="store_true")
+    args.add_argument("--themes", action="store_true")
     args.add_argument("--target")
     args.add_argument("--jobs", type=int, default=8)
     args = args.parse_args()
@@ -172,6 +175,13 @@ def main():
         files = [(p.relative_to(root).as_posix(), p) for p in root.rglob("*.scm")]
         files.append(("LICENSE-helix.txt", args.helix / "LICENSE"))
         archive(args.out / "queries.tar.gz", files)
+        return
+    if args.themes:
+        # Only the theme files themselves, flat, which is all Wyrd unpacks.
+        root = args.helix / "runtime" / "themes"
+        files = [(p.name, p) for p in root.glob("*.toml")]
+        files.append(("LICENSE-helix.txt", args.helix / "LICENSE"))
+        archive(args.out / "themes.tar.gz", files)
         return
     if not args.target:
         sys.exit("--target is needed to name the archive")

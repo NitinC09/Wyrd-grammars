@@ -28,4 +28,4 @@ esac
 # Tag the commit that was built, not whatever the default branch points at.
 gh release create "$tag" --target "$GITHUB_SHA" --title "Wyrd grammars $VERSION" --notes "Tree-sitter grammars and highlight queries for Wyrd ${VERSION%.*}, built from Helix $HELIX_REV.
 
-Wyrd downloads the archive for its platform the first time it needs a grammar, and checks it against the checksums pinned in its own repository. Each grammar archive carries THIRD_PARTY_LICENSES.txt; the queries are Helix's, under MPL-2.0." -- *.tar.gz SHA256SUMS
+Wyrd downloads the archive for its platform the first time it needs a grammar, and Helix's themes once, and checks each against the checksums pinned in its own repository. Each grammar archive carries THIRD_PARTY_LICENSES.txt; the queries and themes are Helix's, under MPL-2.0." -- *.tar.gz SHA256SUMS

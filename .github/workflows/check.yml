@@ -18,11 +18,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck fetch-helix.sh publish.sh
-      - run: sh fetch-helix.sh helix runtime/queries LICENSE
+      - run: sh fetch-helix.sh helix runtime/queries runtime/themes LICENSE
       - run: python3 build.py helix out --target x86_64-unknown-linux-gnu --only json
       - run: python3 build.py helix out --queries
+      - run: python3 build.py helix out --themes
       - run: |
           tar -tzf out/grammars-x86_64-unknown-linux-gnu.tar.gz | sort | tee grammars.txt
           printf 'THIRD_PARTY_LICENSES.txt\njson.so\n' | diff - grammars.txt
           tar -tzf out/queries.tar.gz | grep -qx rust/highlights.scm
           tar -tzf out/queries.tar.gz | grep -qx LICENSE-helix.txt
+          tar -tzf out/themes.tar.gz | grep -qx catppuccin_mocha.toml
+          tar -tzf out/themes.tar.gz | grep -qx LICENSE-helix.txt
+          ! tar -tzf out/themes.tar.gz | grep -v -e '\.toml$' -e '^LICENSE-helix\.txt$'
