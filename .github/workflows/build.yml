@@ -7,7 +7,7 @@ on:
         description: Release version, following Wyrd's (0.1.0 for Wyrd 0.1, then 0.1.1 for a rebuild)
         required: true
       helix_rev:
-        description: Full Helix commit whose languages.toml and queries to build
+        description: Full Helix commit whose languages.toml, queries and themes to build
         required: true
 
 permissions:
@@ -50,8 +50,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sh fetch-helix.sh helix runtime/queries LICENSE
+      - run: sh fetch-helix.sh helix runtime/queries runtime/themes LICENSE
       - run: python3 build.py helix out --queries
+      - run: python3 build.py helix out --themes
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: queries
