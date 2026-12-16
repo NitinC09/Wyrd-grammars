@@ -39,7 +39,14 @@ jobs:
         with:
           python-version: "3.12"
       - run: sh fetch-helix.sh helix
-      - run: python build.py helix out --target "${{ matrix.target }}"
+      # One cache per platform. The key is new every run so the pruned folder can
+      # be saved again; the newest earlier one is restored.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache
+          key: grammars-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: grammars-${{ matrix.target }}-
+      - run: python build.py helix out --target "${{ matrix.target }}" --cache cache
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.target }}
