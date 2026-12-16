@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Builds Helix's tree-sitter grammars for one platform, for Wyrd to download.
 
-    build.py HELIX_CHECKOUT OUT_DIR --target TARGET [--only NAME ...]
+    build.py HELIX_CHECKOUT OUT_DIR --target TARGET [--only NAME ...] [--cache DIR]
     build.py HELIX_CHECKOUT OUT_DIR --queries
     build.py HELIX_CHECKOUT OUT_DIR --themes
 
@@ -12,6 +12,11 @@ queries.tar.gz with Helix's queries and license instead, and with --themes
 themes.tar.gz with Helix's themes (`runtime/themes`) and license. Grammars that
 fail to build are listed and skipped.
 
+With --cache, each compiled grammar is kept in DIR under a key made of its source,
+revision, platform and compiler, and reused by later runs, so a release rebuilds only
+the grammars that changed. Entries a run did not need are removed, which keeps the
+cache from growing; a grammar that failed is never cached, so it is retried.
+
 The compile commands follow `build_tree_sitter_library` in Helix's
 helix-loader/src/grammar.rs, which Wyrd's own fallback uses as well.
 """
@@ -19,6 +24,7 @@ helix-loader/src/grammar.rs, which Wyrd's own fallback uses as well.
 import argparse
 import concurrent.futures
 import gzip
+import hashlib
 import os
 import platform
 import shutil
@@ -105,16 +111,53 @@ def license_text(repo, subpath):
     return None
 
 
-def build(entry, out_dir, work_root):
-    """Returns (name, error lines or None, license text or None)."""
+# Bumped when the compile commands above change, so old cache entries are dropped.
+RECIPE = "1"
+
+
+def compiler_id():
+    """Which compiler builds, so a new compiler on the runner rebuilds everything."""
+    command = ["cl"] if WINDOWS else [os.environ.get("CXX", "c++"), "--version"]
+    try:
+        shown = subprocess.run(command, capture_output=True, text=True, errors="replace")
+    except OSError:
+        return ""
+    lines = (shown.stdout + shown.stderr).strip().splitlines()
+    return lines[0] if lines else ""
+
+
+def cache_key(entry, target, compiler):
+    source = entry["source"]
+    parts = [RECIPE, target, compiler, entry["name"], source["git"], source["rev"],
+             source.get("subpath", "")]
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:32]
+
+
+def build(entry, out_dir, work_root, cache=None):
+    """Returns (name, error lines or None, license text or None). With `cache`, a
+    (folder, key) pair, a grammar built before is copied instead of compiled."""
     name = entry["name"]
     source = entry["source"]
+    if cache:
+        folder, key = cache
+        library, notice = folder / f"{key}.{EXTENSION}", folder / f"{key}.license"
+        if library.exists() and notice.exists():
+            shutil.copyfile(library, out_dir / f"{name}.{EXTENSION}")
+            return name, None, notice.read_text(encoding="utf-8") or None
     work = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=work_root))
     try:
         fetch(source["git"], source["rev"], work / "repo")
         subpath = source.get("subpath", "")
         license = license_text(work / "repo", subpath)
-        compile_grammar(work / "repo" / subpath / "src", out_dir / f"{name}.{EXTENSION}", name, work)
+        built = out_dir / f"{name}.{EXTENSION}"
+        compile_grammar(work / "repo" / subpath / "src", built, name, work)
+        if cache:
+            # The library gets its final name last, so an interrupted run never
+            # leaves half an entry that looks complete.
+            notice.write_text(license or "", encoding="utf-8")
+            partial = folder / f"{key}.partial"
+            shutil.copyfile(built, partial)
+            partial.replace(library)
         return name, None, license
     except subprocess.CalledProcessError as err:
         return name, (err.stderr or err.stdout or str(err)).strip().splitlines()[-1:], None
@@ -162,6 +205,8 @@ def main():
     args.add_argument("--themes", action="store_true")
     args.add_argument("--target")
     args.add_argument("--jobs", type=int, default=8)
+    args.add_argument("--cache", type=Path,
+                      help="folder that keeps compiled grammars between runs")
     args = args.parse_args()
     if WINDOWS and not shutil.which("cl"):
         os.environ.update(msvc_environment())
@@ -196,13 +241,25 @@ def main():
     libraries.mkdir()
     failed = []
     licenses = {}
+    keys = {}
+    if args.cache:
+        args.cache = args.cache.resolve()
+        args.cache.mkdir(parents=True, exist_ok=True)
+        compiler = compiler_id()
+        keys = {g["name"]: (args.cache, cache_key(g, args.target, compiler)) for g in grammars}
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        for name, error, license in pool.map(lambda g: build(g, libraries, work_root), grammars):
+        for name, error, license in pool.map(
+                lambda g: build(g, libraries, work_root, keys.get(g["name"])), grammars):
             if error:
                 failed.append(name)
                 print(f"failed: {name}: {' '.join(error)}", file=sys.stderr)
             else:
                 licenses[name] = license
+    if args.cache and not args.only:
+        wanted = {key for _, key in keys.values()}
+        for stale in args.cache.iterdir():
+            if stale.stem not in wanted:
+                stale.unlink()
     write_licenses(libraries, grammars, licenses)
     archive(args.out / f"grammars-{args.target}.tar.gz",
             [(p.name, p) for p in libraries.iterdir()])
