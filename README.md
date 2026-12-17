@@ -35,6 +35,11 @@ python3 build.py helix out --themes
 
 The compile steps follow Helix's own grammar builder.
 
+## Credits
+
+Built from Helix's language list, queries and themes and the tree-sitter grammars it names.
+See [CREDITS.md](CREDITS.md).
+
 ## License
 
 The scripts here are under the [Mozilla Public License 2.0](LICENSE), like Wyrd and
